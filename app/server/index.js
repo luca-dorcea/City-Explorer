@@ -87,7 +87,7 @@ app.post('/api/destinatii', cereCont, async (req, res) => {
   }
 
   const [rezultat] = await pool.query(
-    'INSERT INTO destinatii (oras, tara_id, zile, vizitat, user_id) VALUES (?, ?, ?, ?, ?)',
+    'INSERT INTO destinatii (oras, tara_id, zile, vizitat, utilizator_id) VALUES (?, ?, ?, ?, ?)',
     [date.oras.trim(), await idTara(date.tara.trim()), date.zile, false, req.utilizator.sub],
   )
 

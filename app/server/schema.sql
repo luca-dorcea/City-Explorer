@@ -1,11 +1,12 @@
--- Structura și datele inițiale ale bazei: 5 tabele legate între ele.
+-- Structura și datele inițiale ale bazei city_explorer: 5 tabele legate între ele
+-- și tabela orase, din exemplele laboratorului 5.
 -- Containerul îl rulează singur, la prima pornire.
 -- Se poate rula oricând din DataGrip: șterge tabelele și le creează la loc.
 --
---   users 1 --- n sesiuni      (un cont poate fi deschis în mai multe browsere)
---   users 1 --- n destinatii   (cine a adăugat destinația)
---   users 1 --- n jurnal       (cine a făcut cererea)
---   tari  1 --- n destinatii   (numele țării este scris o singură dată)
+--   utilizatori 1 --- n sesiuni      (un cont poate fi deschis în mai multe browsere)
+--   utilizatori 1 --- n destinatii   (cine a adăugat destinația)
+--   utilizatori 1 --- n jurnal       (cine a făcut cererea)
+--   tari        1 --- n destinatii   (numele țării este scris o singură dată)
 
 SET NAMES utf8mb4;
 
@@ -14,9 +15,23 @@ DROP TABLE IF EXISTS jurnal;
 DROP TABLE IF EXISTS sesiuni;
 DROP TABLE IF EXISTS destinatii;
 DROP TABLE IF EXISTS tari;
-DROP TABLE IF EXISTS users;
+DROP TABLE IF EXISTS utilizatori;
+DROP TABLE IF EXISTS orase;
 
-CREATE TABLE users (
+CREATE TABLE orase (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  oras VARCHAR(100) NOT NULL,
+  tara VARCHAR(100) NOT NULL,
+  pret INT NOT NULL
+);
+
+INSERT INTO orase (oras, tara, pret) VALUES
+  ('Madrid',    'Spania',  520),
+  ('Barcelona', 'Spania',  480),
+  ('Praga',     'Cehia',   310),
+  ('Viena',     'Austria', 390);
+
+CREATE TABLE utilizatori (
   id INT AUTO_INCREMENT PRIMARY KEY,
   email VARCHAR(150) NOT NULL UNIQUE,
   parola_hash VARCHAR(255) NOT NULL,
@@ -40,18 +55,18 @@ CREATE TABLE destinatii (
   zile INT NOT NULL,
   vizitat BOOLEAN NOT NULL DEFAULT FALSE,
   -- NULL: destinațiile inițiale, care nu au fost adăugate de nimeni
-  user_id INT NULL,
+  utilizator_id INT NULL,
   FOREIGN KEY (tara_id) REFERENCES tari (id),
-  FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE SET NULL
+  FOREIGN KEY (utilizator_id) REFERENCES utilizatori (id) ON DELETE SET NULL
 );
 
 -- sesiunile deschise: la ieșirea din cont rândul se șterge, iar tokenul nu mai este acceptat
 CREATE TABLE sesiuni (
   id CHAR(36) PRIMARY KEY,
-  user_id INT NOT NULL,
+  utilizator_id INT NOT NULL,
   creat_la DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   expira_la DATETIME NOT NULL,
-  FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+  FOREIGN KEY (utilizator_id) REFERENCES utilizatori (id) ON DELETE CASCADE
 );
 
 CREATE TABLE jurnal (
@@ -61,9 +76,9 @@ CREATE TABLE jurnal (
   status INT NOT NULL,
   durata_ms INT NOT NULL,
   -- NULL: vizitator sau cerere fără token
-  user_id INT NULL,
+  utilizator_id INT NULL,
   creat_la DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE SET NULL
+  FOREIGN KEY (utilizator_id) REFERENCES utilizatori (id) ON DELETE SET NULL
 );
 
 INSERT INTO tari (id, nume) VALUES

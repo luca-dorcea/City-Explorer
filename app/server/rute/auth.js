@@ -43,7 +43,7 @@ router.post('/inregistrare', async (req, res) => {
 
   try {
     const [rezultat] = await pool.query(
-      'INSERT INTO users (email, parola_hash) VALUES (?, ?)',
+      'INSERT INTO utilizatori (email, parola_hash) VALUES (?, ?)',
       [email, hash],
     )
 
@@ -66,7 +66,7 @@ router.post('/autentificare', limita(), async (req, res) => {
   const parola = String(req.body?.parola ?? '')
 
   const [randuri] = await pool.query(
-    'SELECT id, email, parola_hash, activ_2fa FROM users WHERE email = ?',
+    'SELECT id, email, parola_hash, activ_2fa FROM utilizatori WHERE email = ?',
     [email],
   )
   const user = randuri[0]
@@ -86,7 +86,7 @@ router.post('/autentificare', limita(), async (req, res) => {
 
   // prima autentificare: se creează secretul și se trimite ca imagine QR pentru telefon
   const secret = generateSecret()
-  await pool.query('UPDATE users SET secret_2fa = ? WHERE id = ?', [secret, user.id])
+  await pool.query('UPDATE utilizatori SET secret_2fa = ? WHERE id = ?', [secret, user.id])
 
   const adresa = generateURI({ issuer: 'City Explorer', label: user.email, secret })
   res.json({ pas: 'configurare', qr: await QRCode.toDataURL(adresa), secret })
@@ -107,7 +107,7 @@ router.post('/verificare', limita(), async (req, res) => {
     return res.status(400).json({ eroare: 'Codul are 6 cifre.' })
   }
 
-  const [randuri] = await pool.query('SELECT id, email, secret_2fa FROM users WHERE id = ?', [pas.sub])
+  const [randuri] = await pool.query('SELECT id, email, secret_2fa FROM utilizatori WHERE id = ?', [pas.sub])
   const user = randuri[0]
 
   // 30 s toleranță: ceasul telefonului poate fi puțin diferit de al serverului
@@ -121,7 +121,7 @@ router.post('/verificare', limita(), async (req, res) => {
 
   // condiția din WHERE refuză un cod deja folosit, chiar dacă cele 30 s nu au trecut
   const [rezultat] = await pool.query(
-    `UPDATE users SET activ_2fa = TRUE, ultim_interval_2fa = ?
+    `UPDATE utilizatori SET activ_2fa = TRUE, ultim_interval_2fa = ?
      WHERE id = ? AND (ultim_interval_2fa IS NULL OR ultim_interval_2fa < ?)`,
     [verificare.timeStep, user.id, verificare.timeStep],
   )
@@ -132,7 +132,7 @@ router.post('/verificare', limita(), async (req, res) => {
 
   const sid = randomUUID()
   await pool.query(
-    'INSERT INTO sesiuni (id, user_id, expira_la) VALUES (?, ?, NOW() + INTERVAL ? HOUR)',
+    'INSERT INTO sesiuni (id, utilizator_id, expira_la) VALUES (?, ?, NOW() + INTERVAL ? HOUR)',
     [sid, user.id, ORE_SESIUNE],
   )
 
