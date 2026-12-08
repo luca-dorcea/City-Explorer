@@ -11,13 +11,13 @@ router.get('/', async (req, res) => {
     return res.status(400).json({ eroare: 'Pragul trebuie să fie un întreg pozitiv.' })
   }
 
-  let sql = `SELECT COUNT(*) AS destinatii, COALESCE(SUM(zile), 0) AS zile
-             FROM destinatii
-             WHERE zile >= ?`
+  let sql = `SELECT COUNT(*) AS destinatii, COALESCE(SUM(d.zile), 0) AS zile
+             FROM destinatii d JOIN tari t ON t.id = d.tara_id
+             WHERE d.zile >= ?`
   const valori = [prag]
 
   if (tara !== '') {
-    sql += ' AND tara = ?'
+    sql += ' AND t.nume = ?'
     valori.push(tara)
   }
 

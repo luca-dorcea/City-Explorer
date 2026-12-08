@@ -14,19 +14,23 @@ const PACHET = 5000
 
 const t0 = Date.now()
 
+// tarile au tabela lor: se adauga cele care lipsesc, apoi se citesc identificatorii
+await pool.query('INSERT IGNORE INTO tari (nume) VALUES ?', [TARI.map((nume) => [nume])])
+const [tari] = await pool.query('SELECT id FROM tari WHERE nume IN (?)', [TARI])
+
 for (let start = 0; start < TOTAL; start += PACHET) {
   const valori = []
 
   for (let i = start; i < start + PACHET; i += 1) {
     valori.push([
       `${ORASE[i % ORASE.length]}-${i}`,
-      TARI[i % TARI.length],
+      tari[i % tari.length].id,
       (i % 14) + 1,
       i % 3 === 0,
     ])
   }
 
-  await pool.query('INSERT INTO destinatii (oras, tara, zile, vizitat) VALUES ?', [valori])
+  await pool.query('INSERT INTO destinatii (oras, tara_id, zile, vizitat) VALUES ?', [valori])
   process.stdout.write(`\r${start + PACHET} / ${TOTAL}`)
 }
 

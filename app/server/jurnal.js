@@ -14,8 +14,9 @@ export function jurnal(req, res, next) {
     // o eroare de aici nu mai poate deveni răspuns, deci se prinde pe loc
     try {
       await pool.query(
-        'INSERT INTO jurnal (metoda, cale, status, durata_ms) VALUES (?, ?, ?, ?)',
-        [metoda, cale, res.statusCode, Math.round(durata)],
+        'INSERT INTO jurnal (metoda, cale, status, durata_ms, user_id) VALUES (?, ?, ?, ?, ?)',
+        // req.utilizator este pus de cereToken; la vizitatori nu are sub
+        [metoda, cale, res.statusCode, Math.round(durata), req.utilizator?.sub ?? null],
       )
     } catch (error) {
       console.error('Jurnal: nu am putut scrie rândul:', error.message)

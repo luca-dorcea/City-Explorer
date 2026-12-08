@@ -1,11 +1,16 @@
 import express from 'express'
 import cors from 'cors'
+import cookieParser from 'cookie-parser'
 import { pool } from './db.js'
 import { jurnal } from './jurnal.js'
-import { cereToken } from './autentificare.js'
+import { cereToken, cereCont } from './autentificare.js'
 import statistici from './rute/statistici.js'
 import raportJurnal from './rute/jurnal.js'
 import auth from './rute/auth.js'
+
+if (!process.env.JWT_SECRET) {
+  throw new Error('Lipsește JWT_SECRET din .env.')
+}
 
 const app = express()
 
@@ -18,67 +23,101 @@ app.use((req, res, next) => {
 // înaintea lui cors(): cors() răspunde singur la OPTIONS, fără next(),
 // deci un jurnal scris după el nu ar vedea cererile de verificare
 app.use(jurnal)
-app.use(cors()) // permite paginii să folosească răspunsul
-app.use(express.json()) // citește corpul cererilor POST și PATCH
+
+// cookie-urile se trimit numai către adrese numite explicit, nu către oricine
+const adrese = (process.env.CORS_ORIGIN ?? 'http://localhost:5173').split(',')
+app.use(cors({ origin: adrese, credentials: true }))
+app.use(express.json()) // citește corpul cererilor POST, PUT și PATCH
+app.use(cookieParser()) // citește cookie-urile în req.cookies
+
+// singurele rute deschise: cele prin care se obține un token
+app.use('/api/auth', auth)
+
+// de aici în jos TOATE rutele cer token; cele care scriu cer și cont
+app.use('/api', cereToken)
+
+const SELECT_DESTINATII = `SELECT d.id, d.oras, t.nume AS tara, d.zile, d.vizitat
+                           FROM destinatii d JOIN tari t ON t.id = d.tara_id`
 
 // convertește un rând din tabelă în forma așteptată de interfață
 const deTrimis = (d) => ({ ...d, id: String(d.id), vizitat: Boolean(d.vizitat) })
 
-// ----- Exercițiul 1: citirea datelor -----
+async function citesteDestinatia(id) {
+  const [randuri] = await pool.query(`${SELECT_DESTINATII} WHERE d.id = ?`, [id])
+  return randuri.length === 0 ? null : deTrimis(randuri[0])
+}
+
+// identificatorul țării; dacă nu există încă în tabela tari, se adaugă
+async function idTara(nume) {
+  const [rezultat] = await pool.query(
+    'INSERT INTO tari (nume) VALUES (?) ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id)',
+    [nume],
+  )
+  return rezultat.insertId
+}
+
+// se verifică din nou: validarea din interfață poate fi ocolită
+function dateValide({ oras, tara, zile }) {
+  const textValid = (v) => typeof v === 'string' && v.trim() !== '' && v.trim().length <= 100
+  return textValid(oras) && textValid(tara) && Number.isInteger(zile) && zile >= 1 && zile <= 30
+}
+
+// ----- READ -----
 
 app.get('/api/destinatii', async (req, res) => {
-  const [randuri] = await pool.query(
-    'SELECT id, oras, tara, zile, vizitat FROM destinatii ORDER BY id',
-  )
-
+  const [randuri] = await pool.query(`${SELECT_DESTINATII} ORDER BY d.id`)
   res.json(randuri.map(deTrimis))
 })
 
-// ruta de ecou, temporară, pentru punctul 1 al fișei
-app.all('/api/ecou/:id', (req, res) => {
-  res.json({ params: req.params, query: req.query, body: req.body })
+app.get('/api/destinatii/caut', async (req, res) => {
+  const [randuri] = await pool.query(
+    `${SELECT_DESTINATII} WHERE d.oras = ?`,
+    [String(req.query.oras ?? '')],
+  )
+  res.json(randuri.map(deTrimis))
 })
 
-// ----- Exercițiul 2: adăugarea unei destinații -----
+// ----- CREATE -----
 
-app.post('/api/destinatii', cereToken, async (req, res) => {
-  const { oras, tara, zile } = req.body
+app.post('/api/destinatii', cereCont, async (req, res) => {
+  const date = req.body ?? {}
 
-  // se verifică din nou: validarea din interfață poate fi ocolită
-  const textValid = (v) => typeof v === 'string' && v.trim() !== ''
-  if (!textValid(oras) || !textValid(tara) || !Number.isInteger(zile) || zile < 1 || zile > 30) {
+  if (!dateValide(date)) {
     return res.status(400).json({ eroare: 'Date invalide.' })
   }
 
   const [rezultat] = await pool.query(
-    'INSERT INTO destinatii (oras, tara, zile, vizitat) VALUES (?, ?, ?, ?)',
-    [oras.trim(), tara.trim(), zile, false],
+    'INSERT INTO destinatii (oras, tara_id, zile, vizitat, user_id) VALUES (?, ?, ?, ?, ?)',
+    [date.oras.trim(), await idTara(date.tara.trim()), date.zile, false, req.utilizator.sub],
   )
 
-  res.status(201).json({
-    id: String(rezultat.insertId),
-    oras: oras.trim(),
-    tara: tara.trim(),
-    zile,
-    vizitat: false,
-  })
+  res.status(201).json(await citesteDestinatia(rezultat.insertId))
 })
 
-// ----- Exercițiul 5: căutarea după oraș, cu parametru -----
+// ----- UPDATE: toată destinația (PUT) sau numai câmpul vizitat (PATCH) -----
 
-app.get('/api/destinatii/caut', async (req, res) => {
-  const [randuri] = await pool.query(
-    'SELECT id, oras, tara, zile, vizitat FROM destinatii WHERE oras = ?',
-    [req.query.oras ?? ''],
+app.put('/api/destinatii/:id', cereCont, async (req, res) => {
+  const date = req.body ?? {}
+
+  if (!dateValide(date)) {
+    return res.status(400).json({ eroare: 'Date invalide.' })
+  }
+
+  const [rezultat] = await pool.query(
+    'UPDATE destinatii SET oras = ?, tara_id = ?, zile = ? WHERE id = ?',
+    [date.oras.trim(), await idTara(date.tara.trim()), date.zile, req.params.id],
   )
 
-  res.json(randuri.map(deTrimis))
+  // niciun rând atins: identificatorul nu există
+  if (rezultat.affectedRows === 0) {
+    return res.status(404).json({ eroare: 'Destinația nu există.' })
+  }
+
+  res.json(await citesteDestinatia(req.params.id))
 })
 
-// ----- Exercițiul 3: marcarea -----
-
-app.patch('/api/destinatii/:id', cereToken, async (req, res) => {
-  const { vizitat } = req.body
+app.patch('/api/destinatii/:id', cereCont, async (req, res) => {
+  const { vizitat } = req.body ?? {}
 
   if (typeof vizitat !== 'boolean') {
     return res.status(400).json({ eroare: 'Câmpul vizitat trebuie să fie true sau false.' })
@@ -89,22 +128,16 @@ app.patch('/api/destinatii/:id', cereToken, async (req, res) => {
     [vizitat, req.params.id],
   )
 
-  // niciun rând atins: identificatorul nu există
   if (rezultat.affectedRows === 0) {
     return res.status(404).json({ eroare: 'Destinația nu există.' })
   }
 
-  const [randuri] = await pool.query(
-    'SELECT id, oras, tara, zile, vizitat FROM destinatii WHERE id = ?',
-    [req.params.id],
-  )
-
-  res.json(deTrimis(randuri[0]))
+  res.json(await citesteDestinatia(req.params.id))
 })
 
-// ----- Laboratorul 6, exercițiul 2: ștergerea, numai cu token -----
+// ----- DELETE -----
 
-app.delete('/api/destinatii/:id', cereToken, async (req, res) => {
+app.delete('/api/destinatii/:id', cereCont, async (req, res) => {
   const [rezultat] = await pool.query(
     'DELETE FROM destinatii WHERE id = ?',
     [req.params.id],
@@ -120,8 +153,7 @@ app.delete('/api/destinatii/:id', cereToken, async (req, res) => {
 })
 
 app.use('/api/statistici', statistici)
-app.use('/api/jurnal', raportJurnal)
-app.use('/api/auth', auth)
+app.use('/api/jurnal', cereCont, raportJurnal)
 
 const port = Number(process.env.PORT) || 3000
 
