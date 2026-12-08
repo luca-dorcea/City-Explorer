@@ -4,6 +4,7 @@ import { pool } from './db.js'
 import { jurnal } from './jurnal.js'
 import statistici from './rute/statistici.js'
 import raportJurnal from './rute/jurnal.js'
+import auth from './rute/auth.js'
 
 const app = express()
 
@@ -102,6 +103,7 @@ app.patch('/api/destinatii/:id', async (req, res) => {
 
 app.use('/api/statistici', statistici)
 app.use('/api/jurnal', raportJurnal)
+app.use('/api/auth', auth)
 
 const port = Number(process.env.PORT) || 3000
 
