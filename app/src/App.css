@@ -366,3 +366,38 @@ button:disabled {
   background: #fff;
   color: #b91c1c;
 }
+
+/* ===== Cerințele suplimentare: verificarea în doi pași și modificarea ===== */
+
+.poarta .qr {
+  display: block;
+  width: 200px;
+  margin: 0 auto;
+}
+
+.poarta .nota code {
+  overflow-wrap: anywhere;
+}
+
+.poarta input.cod {
+  font-size: 1.4rem;
+  letter-spacing: 0.4rem;
+  text-align: center;
+}
+
+.poarta button.inapoi {
+  margin-top: 0.6rem;
+}
+
+.card button.editeaza {
+  margin-top: 0.4rem;
+  border: 1px solid #5b3fd9;
+  background: #fff;
+  color: #5b3fd9;
+}
+
+.formular button.renunta {
+  border: 1px solid #c3c7cf;
+  background: #fff;
+  color: #374151;
+}

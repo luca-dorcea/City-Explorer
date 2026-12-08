@@ -22,9 +22,12 @@ function valideaza(valori) {
 
 const GOL = { oras: '', tara: '', zile: '' }
 
-export default function FormularDestinatie({ onAdd, seTrimite }) {
-  // toate valorile într-un singur obiect, toate pornind de la șirul vid
-  const [valori, setValori] = useState(GOL)
+// același formular pentru adăugare și pentru modificare: initiala este destinația modificată
+export default function FormularDestinatie({ initiala, onSalveaza, onRenunta, seTrimite }) {
+  // toate valorile într-un singur obiect; la adăugare pornesc de la șirul vid
+  const [valori, setValori] = useState(
+    initiala ? { oras: initiala.oras, tara: initiala.tara, zile: String(initiala.zile) } : GOL,
+  )
   const [erori, setErori] = useState({})
 
   // un singur onChange: atributul name spune ce proprietate se schimbă
@@ -41,16 +44,15 @@ export default function FormularDestinatie({ onAdd, seTrimite }) {
     setErori(gasite)
     if (Object.keys(gasite).length > 0) return
 
-    // fără id: îl generează serverul
-    await onAdd({
+    // fără id: la adăugare îl generează serverul
+    const salvata = await onSalveaza({
       oras: valori.oras.trim(),
       tara: valori.tara.trim(),
       zile: Number(valori.zile),
-      vizitat: false,
     })
 
-    // câmpurile se golesc pentru următoarea adăugare
-    setValori(GOL)
+    // câmpurile se golesc numai dacă serverul a acceptat datele
+    if (salvata) setValori(GOL)
   }
 
   return (
@@ -87,8 +89,13 @@ export default function FormularDestinatie({ onAdd, seTrimite }) {
         {erori.zile && <p className="eroare-camp">{erori.zile}</p>}
       </div>
       <button type="submit" disabled={seTrimite}>
-        {seTrimite ? 'Se trimite...' : 'Adaugă'}
+        {seTrimite ? 'Se trimite...' : initiala ? 'Salvează' : 'Adaugă'}
       </button>
+      {initiala && (
+        <button type="button" className="renunta" onClick={onRenunta}>
+          Renunță
+        </button>
+      )}
     </form>
   )
 }

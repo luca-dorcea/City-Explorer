@@ -1,30 +1,18 @@
-// Laboratorul 6: crearea contului și autentificarea
-const API_URL = 'http://localhost:3000/api/auth'
+import { cere } from './client.js'
 
-// amândouă rutele primesc aceleași două câmpuri și răspund tot cu un obiect
-async function trimite(ruta, email, parola) {
-  const response = await fetch(`${API_URL}/${ruta}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email, parola }),
-  })
+export const inregistrare = (email, parola) =>
+  cere('/auth/inregistrare', 'POST', { email, parola })
 
-  // corpul se citește înainte de verificare: mesajul de eroare este chiar în el
-  const raspuns = await response.json()
+// pasul 1: întoarce { pas: 'cod' } sau { pas: 'configurare', qr, secret }
+export const autentificare = (email, parola) =>
+  cere('/auth/autentificare', 'POST', { email, parola })
 
-  if (!response.ok) {
-    throw new Error(raspuns.eroare)
-  }
+// pasul 2: codul de pe telefon; întoarce { rol, email }
+export const verificaCodul = (cod) => cere('/auth/verificare', 'POST', { cod })
 
-  return raspuns
-}
+export const intraVizitator = () => cere('/auth/vizitator', 'POST')
 
-// întoarce { id, email }
-export async function inregistrare(email, parola) {
-  return trimite('inregistrare', email, parola)
-}
+// cine este autentificat acum, după cookie; 401 dacă nimeni
+export const cineSunt = () => cere('/auth/eu')
 
-// întoarce { token, email }
-export async function autentificare(email, parola) {
-  return trimite('autentificare', email, parola)
-}
+export const iesire = () => cere('/auth/iesire', 'POST')

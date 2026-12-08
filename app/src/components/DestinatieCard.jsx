@@ -1,4 +1,4 @@
-export default function DestinatieCard({ destinatie, onToggle, onSterge, autentificat }) {
+export default function DestinatieCard({ destinatie, onToggle, onEditeaza, onSterge, autentificat }) {
   const { id, oras, tara, zile, vizitat } = destinatie
 
   return (
@@ -11,6 +11,9 @@ export default function DestinatieCard({ destinatie, onToggle, onSterge, autenti
         <>
           <button type="button" onClick={() => onToggle(id)}>
             {vizitat ? 'Vizitat' : 'Marchează vizitat'}
+          </button>
+          <button type="button" className="editeaza" onClick={() => onEditeaza(destinatie)}>
+            Editează
           </button>
           <button type="button" className="sterge" onClick={() => onSterge(id)}>
             Șterge

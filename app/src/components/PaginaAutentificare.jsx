@@ -1,12 +1,15 @@
 import { useState } from 'react'
-import { autentificare, inregistrare } from '../api/auth.js'
+import { autentificare, inregistrare, intraVizitator } from '../api/auth.js'
+import Pas2FA from './Pas2FA.jsx'
 
-export default function PaginaAutentificare({ onIntrare, onVizitator }) {
+export default function PaginaAutentificare({ onIntrare }) {
   const [mod, setMod] = useState('intrare')
   const [email, setEmail] = useState('')
   const [parola, setParola] = useState('')
   const [eroare, setEroare] = useState(null)
   const [seTrimite, setSeTrimite] = useState(false)
+  // răspunsul primului pas; cât timp există, se desenează ecranul cu codul de pe telefon
+  const [pas, setPas] = useState(null)
 
   function schimbaModul(nou) {
     setMod(nou)
@@ -23,13 +26,30 @@ export default function PaginaAutentificare({ onIntrare, onVizitator }) {
         await inregistrare(email, parola)
       }
 
-      const raspuns = await autentificare(email, parola)
-      onIntrare(raspuns.token, raspuns.email)
+      setPas(await autentificare(email, parola))
+      setParola('')
+      // contul tocmai creat există deja, deci un „Înapoi” duce la autentificare
+      setMod('intrare')
     } catch (error) {
       setEroare(error.message)
     } finally {
       setSeTrimite(false)
     }
+  }
+
+  // vizitatorul primește și el un token de la server, dar numai pentru citire
+  async function handleVizitator() {
+    setEroare(null)
+
+    try {
+      onIntrare(await intraVizitator())
+    } catch (error) {
+      setEroare(error.message)
+    }
+  }
+
+  if (pas) {
+    return <Pas2FA pas={pas} onIntrare={onIntrare} onRenunta={() => setPas(null)} />
   }
 
   return (
@@ -85,10 +105,10 @@ export default function PaginaAutentificare({ onIntrare, onVizitator }) {
 
       <p className="separator">sau</p>
 
-      <button type="button" className="vizitator" onClick={onVizitator}>
+      <button type="button" className="vizitator" onClick={handleVizitator}>
         Continuă ca vizitator
       </button>
-      <p className="nota">Ca vizitator vezi lista, căutarea și statisticile, dar nu poți adăuga, marca sau șterge destinații.</p>
+      <p className="nota">Ca vizitator vezi lista, căutarea și statisticile, dar nu poți adăuga, modifica sau șterge destinații.</p>
     </main>
   )
 }

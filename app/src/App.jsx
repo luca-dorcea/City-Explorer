@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
 import { getNevizitate, totalZile, adaugaDestinatie } from './utils/destinatii.js'
-import { getDestinatii, postDestinatie, patchVizitat, stergeDestinatie } from './api/destinatii.js'
-import { citesteSesiune, scrieSesiune, stergeSesiune } from './sesiune.js'
+import {
+  getDestinatii, postDestinatie, putDestinatie, patchVizitat, stergeDestinatie,
+} from './api/destinatii.js'
+import { cineSunt, iesire } from './api/auth.js'
 import PaginaAutentificare from './components/PaginaAutentificare.jsx'
 import BaraCont from './components/BaraCont.jsx'
 import Rezumat from './components/Rezumat.jsx'
@@ -11,9 +13,9 @@ import Cautare from './components/Cautare.jsx'
 import PanouStatistici from './components/PanouStatistici.jsx'
 import './App.css'
 
-// mesajul afișat când serverul refuză o adăugare, o marcare sau o ștergere
+// mesajul afișat când serverul refuză o operație
 function explica(error) {
-  if (error.message.includes('401')) {
+  if (error.status === 401) {
     return 'Serverul a refuzat operația: sesiunea nu este valabilă.'
   }
 
@@ -21,25 +23,45 @@ function explica(error) {
 }
 
 export default function App() {
-  // sesiunea din localStorage, citită o singură dată, la pornire; null = ecranul de autentificare
-  const [sesiune, setSesiune] = useState(citesteSesiune)
-  // lista vine de la server; cele trei stări ale cererii
+  // { rol, email } primit de la server; null = ecranul de autentificare
+  // tokenul nu este aici și nici în localStorage: stă într-un cookie httpOnly
+  const [sesiune, setSesiune] = useState(null)
+  // true până când serverul spune, după cookie, dacă există deja o sesiune
+  const [verificare, setVerificare] = useState(true)
   const [destinatii, setDestinatii] = useState([])
   const [incarcare, setIncarcare] = useState(true)
   const [eroare, setEroare] = useState(null)
   // separat de eroare: un refuz la scriere nu trebuie să ascundă toată pagina
   const [mesajOperatie, setMesajOperatie] = useState(null)
-  // true cât timp cererea POST este în curs; butonul formularului e dezactivat
+  // true cât timp formularul așteaptă răspunsul; butonul lui e dezactivat
   const [seTrimite, setSeTrimite] = useState(false)
-  // textul din câmpul de căutare
+  // destinația care se modifică acum; null = formularul adaugă una nouă
+  const [editata, setEditata] = useState(null)
   const [cautare, setCautare] = useState('')
 
-  // încărcarea la pornire: lista de dependențe goală, deci o singură dată
+  // la pornire: 401 înseamnă că nu există sesiune, deci rămâne ecranul de autentificare
   useEffect(() => {
+    async function verifica() {
+      try {
+        setSesiune(await cineSunt())
+      } catch {
+        setSesiune(null)
+      } finally {
+        setVerificare(false)
+      }
+    }
+
+    verifica()
+  }, [])
+
+  // lista cere și ea token, deci se încarcă abia după ce există o sesiune
+  useEffect(() => {
+    if (!sesiune) return
+
     async function incarca() {
       try {
-        const lista = await getDestinatii()
-        setDestinatii(lista)
+        setDestinatii(await getDestinatii())
+        setEroare(null)
       } catch (error) {
         setEroare(error.message)
       } finally {
@@ -48,73 +70,87 @@ export default function App() {
     }
 
     incarca()
-  }, [])
+  }, [sesiune])
 
-  // cu cont: tokenul primit de la server se păstrează în browser
-  function handleIntrare(token, email) {
-    const noua = { rol: 'utilizator', email, token }
-    scrieSesiune(noua)
+  function schimbaSesiunea(noua) {
     setSesiune(noua)
+    setIncarcare(true)
     setMesajOperatie(null)
+    setEditata(null)
+    setCautare('')
   }
 
-  // vizitator: doar o însemnare în browser, fără nicio cerere către server
-  function handleVizitator() {
-    const noua = { rol: 'vizitator' }
-    scrieSesiune(noua)
-    setSesiune(noua)
-    setMesajOperatie(null)
+  // serverul închide sesiunea și șterge cookie-ul; pagina nu o poate face singură
+  async function handleIesire() {
+    try {
+      await iesire()
+      schimbaSesiunea(null)
+    } catch (error) {
+      // 401: sesiunea era deja închisă
+      if (error.status === 401) schimbaSesiunea(null)
+      else setMesajOperatie(explica(error))
+    }
   }
 
-  // starea null readuce ecranul de autentificare
-  function handleIesire() {
-    stergeSesiune()
-    setSesiune(null)
-    setMesajOperatie(null)
+  // face o operație de scriere și spune dacă a reușit; refuzul ajunge în pagină ca text
+  async function incearca(operatie) {
+    try {
+      await operatie()
+      setMesajOperatie(null)
+      return true
+    } catch (error) {
+      setMesajOperatie(explica(error))
+      return false
+    }
   }
+
+  const inlocuieste = (salvata) =>
+    setDestinatii((curent) => curent.map((d) => (d.id === salvata.id ? salvata : d)))
 
   // întâi modificarea pe server, apoi în stare se pune obiectul întors de el
-  async function handleToggle(id) {
+  function handleToggle(id) {
     const veche = destinatii.find((d) => d.id === id)
-
-    try {
-      const salvata = await patchVizitat(id, !veche.vizitat, sesiune.token)
-      setDestinatii((curent) => curent.map((d) => (d.id === id ? salvata : d)))
-      setMesajOperatie(null)
-    } catch (error) {
-      setMesajOperatie(explica(error))
-    }
+    return incearca(async () => inlocuieste(await patchVizitat(id, !veche.vizitat)))
   }
 
-  // trimite destinația la server; în stare se pune obiectul întors, cu id-ul lui
-  async function handleAdd(destinatie) {
+  async function handleSalveaza(date) {
     setSeTrimite(true)
 
-    try {
-      const salvata = await postDestinatie(destinatie, sesiune.token)
-      setDestinatii((curent) => adaugaDestinatie(curent, salvata))
-      setMesajOperatie(null)
-    } catch (error) {
-      setMesajOperatie(explica(error))
-    } finally {
-      setSeTrimite(false)
-    }
+    const reusit = await incearca(async () => {
+      if (editata) {
+        inlocuieste(await putDestinatie(editata.id, date))
+        setEditata(null)
+      } else {
+        const salvata = await postDestinatie(date)
+        setDestinatii((curent) => adaugaDestinatie(curent, salvata))
+      }
+    })
+
+    setSeTrimite(false)
+    return reusit
+  }
+
+  // formularul este sus, deci pagina se derulează până la el
+  function handleEditeaza(destinatie) {
+    setEditata(destinatie)
+    window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
   // cardul dispare din listă abia după ce serverul a confirmat ștergerea
-  async function handleSterge(id) {
-    try {
-      await stergeDestinatie(id, sesiune.token)
+  function handleSterge(id) {
+    return incearca(async () => {
+      await stergeDestinatie(id)
       setDestinatii((curent) => curent.filter((d) => d.id !== id))
-      setMesajOperatie(null)
-    } catch (error) {
-      setMesajOperatie(explica(error))
-    }
+      if (editata?.id === id) setEditata(null)
+    })
   }
 
-  // după toate hook-urile: ele trebuie apelate în aceeași ordine la fiecare randare
+  if (verificare) {
+    return <main><p className="stare">Se verifică sesiunea...</p></main>
+  }
+
   if (!sesiune) {
-    return <PaginaAutentificare onIntrare={handleIntrare} onVizitator={handleVizitator} />
+    return <PaginaAutentificare onIntrare={schimbaSesiunea} />
   }
 
   // spune doar ce se desenează; ce are voie să se întâmple hotărăște serverul
@@ -145,10 +181,17 @@ export default function App() {
             zile={totalZile(getNevizitate(destinatii))}
           />
           {autentificat ? (
-            <FormularDestinatie onAdd={handleAdd} seTrimite={seTrimite} />
+            // key: la altă destinație formularul pornește de la zero, cu valorile ei
+            <FormularDestinatie
+              key={editata?.id ?? 'noua'}
+              initiala={editata}
+              onSalveaza={handleSalveaza}
+              onRenunta={() => setEditata(null)}
+              seTrimite={seTrimite}
+            />
           ) : (
             <p className="doar-citire">
-              Ești vizitator. Intră în cont ca să adaugi, să marchezi sau să ștergi destinații.
+              Ești vizitator. Intră în cont ca să adaugi, să modifici sau să ștergi destinații.
             </p>
           )}
           <Cautare valoare={cautare} onChange={setCautare} />
@@ -167,6 +210,7 @@ export default function App() {
             <ListaDestinatii
               destinatii={afisate}
               onToggle={handleToggle}
+              onEditeaza={handleEditeaza}
               onSterge={handleSterge}
               autentificat={autentificat}
             />
