@@ -2,6 +2,7 @@ import express from 'express'
 import cors from 'cors'
 import { pool } from './db.js'
 import { jurnal } from './jurnal.js'
+import { cereToken } from './autentificare.js'
 import statistici from './rute/statistici.js'
 import raportJurnal from './rute/jurnal.js'
 import auth from './rute/auth.js'
@@ -40,7 +41,7 @@ app.all('/api/ecou/:id', (req, res) => {
 
 // ----- Exercițiul 2: adăugarea unei destinații -----
 
-app.post('/api/destinatii', async (req, res) => {
+app.post('/api/destinatii', cereToken, async (req, res) => {
   const { oras, tara, zile } = req.body
 
   // se verifică din nou: validarea din interfață poate fi ocolită
@@ -76,7 +77,7 @@ app.get('/api/destinatii/caut', async (req, res) => {
 
 // ----- Exercițiul 3: marcarea -----
 
-app.patch('/api/destinatii/:id', async (req, res) => {
+app.patch('/api/destinatii/:id', cereToken, async (req, res) => {
   const { vizitat } = req.body
 
   if (typeof vizitat !== 'boolean') {
@@ -99,6 +100,23 @@ app.patch('/api/destinatii/:id', async (req, res) => {
   )
 
   res.json(deTrimis(randuri[0]))
+})
+
+// ----- Laboratorul 6, exercițiul 2: ștergerea, numai cu token -----
+
+app.delete('/api/destinatii/:id', cereToken, async (req, res) => {
+  const [rezultat] = await pool.query(
+    'DELETE FROM destinatii WHERE id = ?',
+    [req.params.id],
+  )
+
+  // zero rânduri șterse nu este o eroare pentru baza de date
+  if (rezultat.affectedRows === 0) {
+    return res.status(404).json({ eroare: 'Destinația nu există.' })
+  }
+
+  // 204: s-a făcut, răspunsul nu are corp
+  res.status(204).end()
 })
 
 app.use('/api/statistici', statistici)
