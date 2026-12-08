@@ -5,9 +5,6 @@ import { pool } from '../db.js'
 
 const router = Router()
 
-// de câte ori se reia calculul intern al hash-ului: 2 la puterea COST
-const COST = 10
-
 // ----- Exercițiul 1b: înregistrarea -----
 
 router.post('/inregistrare', async (req, res) => {
@@ -22,7 +19,8 @@ router.post('/inregistrare', async (req, res) => {
   }
 
   // în bază ajunge hash-ul, niciodată parola; saltul este ales de bcrypt
-  const hash = await bcrypt.hash(parola, COST)
+  // 10 este costul: calculul intern se reia de 2 la puterea 10 ori
+  const hash = await bcrypt.hash(parola, 10)
 
   try {
     const [rezultat] = await pool.query(
